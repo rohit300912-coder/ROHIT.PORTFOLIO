@@ -972,7 +972,15 @@ dlg.addEventListener('touchend',function(){if(dy0==null)return;var x=sheet.query
 var TK='rp-token',own=!!window.OWNER,top=document.querySelector('.top'),pal=document.getElementById('openPal');
 var b=document.createElement('button');b.id='ownerbtn';b.textContent=own?'● Owner':'🔒 Owner login';
 b.onclick=function(){if(own){if(confirm('Log out of owner mode?')){localStorage.removeItem(TK);location.reload()}}
- else{var t=prompt('Paste your GitHub token (only you have it). It stays in this browser.');if(t&&t.trim()){localStorage.setItem(TK,t.trim());location.reload()}}};
+ else{var t=prompt('Paste your GitHub token (only you have it). It stays in this browser.');if(t){t=t.replace(/[\s"'`]+/g,'').replace(/^(Bearer|token)/i,'');
+ if(!t)return;
+ var info='Token length: '+t.length+' | starts: '+t.slice(0,11)+'... | ends: ...'+t.slice(-4);
+ fetch('https://api.github.com/repos/rohit300912-coder/ROHIT.PORTFOLIO',{headers:{'Authorization':'Bearer '+t,'Accept':'application/vnd.github+json'}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {s:r.status,j:j}})}).then(function(o){
+  if(o.s===200){var w=o.j.permissions&&o.j.permissions.push===false;if(w){alert('Token is valid but has NO WRITE permission.\nSet Contents = Read and write for this repo.\n'+info);return}localStorage.setItem(TK,t);alert('Token OK. Owner mode on.');location.reload()}
+  else if(o.s===401){alert('GitHub says 401 Bad credentials. The token text is wrong.\n'+info+'\n\nCopy the full token again from GitHub.')}
+  else if(o.s===404){alert('Token is valid but cannot see repo rohit300912-coder/ROHIT.PORTFOLIO.\nCheck the repo name, and that the token has access to this repo.\n'+info)}
+  else{alert('GitHub error '+o.s+': '+(o.j.message||'')+'\n'+info)}
+ }).catch(function(e){alert('Network error: '+e.message)})}}};
 if(top)top.insertBefore(b,pal);
 var lp=document.querySelector('.lockpill');if(lp)lp.innerHTML=own?'OWNER<br>● LIVE':'VIEW<br>ONLY';
 if(!own){var sh=document.getElementById('sheet');new MutationObserver(function(){if(sh.querySelector('form')){var x=sh.querySelector('.x');if(x)x.click()}}).observe(sh,{childList:true})}
