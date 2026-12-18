@@ -278,6 +278,11 @@ main{max-width:1500px}
 #sp{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--cyan),var(--violet),var(--lime));z-index:99;box-shadow:0 0 12px var(--cyan)}
 #savepill{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:120;font:500 13px var(--mono);padding:9px 16px;border-radius:99px;background:rgba(6,9,16,.92);border:1px solid var(--lime);color:var(--lime);transition:.35s}
 #savepill.on{opacity:1;transform:translate(-50%,0)}#savepill.bad{border-color:#ff5d73;color:#ff5d73}
+/* visitors cannot see edit controls */
+html:not(.owner) :is([data-new],[data-edit-profile],#quickAdd,[data-edit-project],[data-edit-post],[data-del-project],[data-del-post],[data-delgoal],[data-restore],[data-backup]){display:none!important}
+html:not(.owner) :is([data-toggle],[data-tl]){pointer-events:none}
+#ownerbtn{font:500 12px var(--mono);padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:rgba(6,9,16,.6);color:var(--muted);cursor:pointer}
+html.owner #ownerbtn{border-color:var(--lime);color:var(--lime)}
 </style>
 </head>
 <body>
@@ -324,28 +329,40 @@ main{max-width:1500px}
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-/* SAVE SYSTEM: when the page runs outside Claude (GitHub), save everything on this device (IndexedDB, fallback localStorage). */
+/* PUBLISH SYSTEM: owner (with GitHub token) edits -> saved to content.json in the repo -> everyone sees it. Visitors are view-only. */
 (function(){
 if(window.claude&&window.claude.use)return;
-var N='rohit-portfolio-save',idb=null,mem={},D={},IM=window.__imgs={},L=[];
-function pill(ok){var p=document.getElementById('savepill');if(!p){p=document.createElement('div');p.id='savepill';document.body.appendChild(p)}
- p.textContent=ok===false?'Could not save on this device':'✓ Saved on this device';p.className='on'+(ok===false?' bad':'');clearTimeout(pill.t);pill.t=setTimeout(function(){p.className=''},1800)}
-function open(){return new Promise(function(r){try{var q=indexedDB.open(N,1);q.onupgradeneeded=function(){q.result.createObjectStore('kv')};q.onsuccess=function(){idb=q.result;r()};q.onerror=q.onblocked=function(){r()}}catch(e){r()}})}
-function get(k){return new Promise(function(r){if(idb){try{var q=idb.transaction('kv').objectStore('kv').get(k);q.onsuccess=function(){r(q.result)};q.onerror=function(){r()};return}catch(e){}}
- try{var v=localStorage.getItem(N+k);r(v?JSON.parse(v):undefined)}catch(e){r(mem[k])}})}
-function put(k,v){mem[k]=v;if(idb){try{var t=idb.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=function(){pill()};t.onerror=function(){pill(false)};return}catch(e){}}
- try{localStorage.setItem(N+k,JSON.stringify(v));pill()}catch(e){pill(false)}}
+var OWN='rohit300912-coder',REPO='ROHIT.PORTFOLIO',API='https://api.github.com/repos/'+OWN+'/'+REPO+'/contents/',TK='rp-token';
+var tok='';try{tok=localStorage.getItem(TK)||''}catch(e){}
+var owner=!!tok;window.OWNER=owner;document.documentElement.classList.toggle('owner',owner);
+var D={},PA={},IM=window.__imgs={},L=[],sha=null,tm=null,busy=false,again=false;
+function pill(t,bad){var p=document.getElementById('savepill');if(!p){p=document.createElement('div');p.id='savepill';document.body.appendChild(p)}
+ p.textContent=t;p.className='on'+(bad?' bad':'');clearTimeout(pill.t);pill.t=setTimeout(function(){p.className=''},bad?4500:2600)}
+function hdr(){return{'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'}}
+var b64=function(s){return btoa(unescape(encodeURIComponent(s)))},u8=function(b){return decodeURIComponent(escape(atob(b.replace(/\s/g,''))))};
+function ingest(j){D=j.docs||{};PA=j.imgs||{};for(var k in PA)IM[k]=PA[k]}
+function load(){
+ if(owner)return fetch(API+'content.json',{headers:hdr(),cache:'no-store'}).then(function(r){if(r.status===404)return null;if(!r.ok)throw r;return r.json()}).then(function(j){if(j){sha=j.sha;ingest(JSON.parse(u8(j.content)))}}).catch(function(r){pill(r&&r.status===401?'Token not accepted':'Could not load from GitHub',1)});
+ return fetch('content.json?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j)ingest(j)}).catch(function(){})}
+function commit(){clearTimeout(tm);tm=setTimeout(run,900);pill('Publishing…')}
+function run(){if(busy){again=true;return}busy=true;
+ var body={message:'Update portfolio content',content:b64(JSON.stringify({docs:D,imgs:PA}))};if(sha)body.sha=sha;
+ var put=function(){return fetch(API+'content.json',{method:'PUT',headers:hdr(),body:JSON.stringify(body)})};
+ put().then(function(r){if(r.status===409||r.status===422)return fetch(API+'content.json',{headers:hdr(),cache:'no-store'}).then(function(g){return g.ok?g.json():{}}).then(function(j){body.sha=j.sha||undefined;return put()});return r})
+ .then(function(r){if(!r.ok)throw r;return r.json()}).then(function(j){sha=j.content.sha;pill('✓ Published. Live for everyone in about a minute')})
+ .catch(function(r){pill(r&&r.status===401?'Token not accepted. Log in again':'Could not publish to GitHub',1)}).then(function(){busy=false;if(again){again=false;run()}})}
 var cp=function(o){return JSON.parse(JSON.stringify(o))};
 function notify(){L.forEach(function(f){f()})}
+var no=function(){return Promise.reject(new Error('View only. Owner login needed'))};
 var db={collection:function(n){return{onSnapshot:function(cb){var f=function(){cb({docs:Object.keys(D).filter(function(p){return p.indexOf(n+'/')===0}).map(function(p){return{id:p.slice(n.length+1),data:function(){return cp(D[p])}}}),metadata:{fromCache:false}})};L.push(f);setTimeout(f,0);return function(){}}}},
- doc:function(p){return{set:function(o){D[p]=cp(o);put('docs',D);notify();return Promise.resolve()},
-  delete:function(){delete D[p];put('docs',D);notify();return Promise.resolve()},
+ doc:function(p){return{set:function(o){if(!owner)return no();D[p]=cp(o);notify();commit();return Promise.resolve()},
+  delete:function(){if(!owner)return no();delete D[p];notify();commit();return Promise.resolve()},
   onSnapshot:function(cb){var f=function(){var d=D[p];cb({exists:d!==undefined,data:function(){return d===undefined?undefined:cp(d)},metadata:{fromCache:false}})};L.push(f);setTimeout(f,0);return function(){}}}}};
-var assets={upload:function(b){return new Promise(function(r,j){var fr=new FileReader();fr.onload=function(){var id='img'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);IM[id]=fr.result;put('imgs',IM);r({id:id})};fr.onerror=function(){j(new Error('Could not read the image'))};fr.readAsDataURL(b)})}};
+var assets={upload:function(b){if(!owner)return no();return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){var id='img'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),path='images/'+id+'.jpg';pill('Uploading photo…');
+ fetch(API+path,{method:'PUT',headers:hdr(),body:JSON.stringify({message:'Add image',content:fr.result.split(',')[1]})}).then(function(r){if(!r.ok)throw r;IM[id]=fr.result;PA[id]=path;res({id:id})}).catch(function(){rej(new Error('Photo upload to GitHub failed'))})};
+ fr.onerror=function(){rej(new Error('Could not read the image'))};fr.readAsDataURL(b)})}};
 var ready=null;
-window.claude={use:function(n){ready=ready||open().then(function(){return Promise.all([get('docs'),get('imgs')])}).then(function(a){D=a[0]||{};var m=a[1]||{};for(var k in m)IM[k]=m[k]});
- return ready.then(function(){return n==='db'?db:n==='assets'?assets:null})}};
-try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+window.claude={use:function(n){ready=ready||load();return ready.then(function(){return n==='db'?db:n==='assets'?assets:null})}};
 })();
 </script>
 <script>
@@ -946,6 +963,18 @@ dlg.addEventListener('touchstart',function(e){dy0=dlg.scrollTop<=0&&sheet.contai
 dlg.addEventListener('touchmove',function(e){if(dy0==null)return;dd=e.touches[0].clientY-dy0;if(dd>0){sheet.style.animation='none';sheet.style.transition='none';sheet.style.transform='translateY('+dd+'px)';sheet.style.opacity=Math.max(.3,1-dd/500)}},{passive:true});
 dlg.addEventListener('touchend',function(){if(dy0==null)return;var x=sheet.querySelector('.x');sheet.style.transition='transform .3s,opacity .3s';sheet.style.transform='';sheet.style.opacity='';
  if(dd>120&&x)x.click();setTimeout(function(){sheet.style.animation='';sheet.style.transition=''},320);dy0=null},{passive:true});
+})();
+</script>
+<script>
+/* owner login button + safety net: visitors can never open an edit form */
+(function(){
+var TK='rp-token',own=!!window.OWNER,top=document.querySelector('.top'),pal=document.getElementById('openPal');
+var b=document.createElement('button');b.id='ownerbtn';b.textContent=own?'● Owner':'🔒 Owner login';
+b.onclick=function(){if(own){if(confirm('Log out of owner mode?')){localStorage.removeItem(TK);location.reload()}}
+ else{var t=prompt('Paste your GitHub token (only you have it). It stays in this browser.');if(t&&t.trim()){localStorage.setItem(TK,t.trim());location.reload()}}};
+if(top)top.insertBefore(b,pal);
+var lp=document.querySelector('.lockpill');if(lp)lp.innerHTML=own?'OWNER<br>● LIVE':'VIEW<br>ONLY';
+if(!own){var sh=document.getElementById('sheet');new MutationObserver(function(){if(sh.querySelector('form')){var x=sh.querySelector('.x');if(x)x.click()}}).observe(sh,{childList:true})}
 })();
 </script>
 </body>
