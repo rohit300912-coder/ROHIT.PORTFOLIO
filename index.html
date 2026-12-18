@@ -337,12 +337,13 @@ var tok='';try{tok=localStorage.getItem(TK)||''}catch(e){}
 var owner=!!tok;window.OWNER=owner;document.documentElement.classList.toggle('owner',owner);
 var D={},PA={},IM=window.__imgs={},L=[],sha=null,tm=null,busy=false,again=false;
 function pill(t,bad){var p=document.getElementById('savepill');if(!p){p=document.createElement('div');p.id='savepill';document.body.appendChild(p)}
- p.textContent=t;p.className='on'+(bad?' bad':'');clearTimeout(pill.t);pill.t=setTimeout(function(){p.className=''},bad?4500:2600)}
+ p.textContent=t;p.className='on'+(bad?' bad':'');clearTimeout(pill.t);pill.t=setTimeout(function(){p.className=''},bad?12000:2600)}
+function why(r){if(r&&typeof r.json==='function'){return r.json().catch(function(){return {}}).then(function(j){var m=(j&&j.message)||'';var hint=r.status===401?' (token wrong/expired)':r.status===403?' (token has no write permission, or rate limit)':r.status===404?' (repo name wrong, or token has no access to this repo)':r.status===409||r.status===422?' (file changed on GitHub, try again)':'';return 'GitHub '+r.status+': '+m+hint})}return Promise.resolve('Network error: '+((r&&r.message)||r))}
 function hdr(){return{'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'}}
 var b64=function(s){return btoa(unescape(encodeURIComponent(s)))},u8=function(b){return decodeURIComponent(escape(atob(b.replace(/\s/g,''))))};
 function ingest(j){D=j.docs||{};PA=j.imgs||{};for(var k in PA)IM[k]=PA[k]}
 function load(){
- if(owner)return fetch(API+'content.json',{headers:hdr(),cache:'no-store'}).then(function(r){if(r.status===404)return null;if(!r.ok)throw r;return r.json()}).then(function(j){if(j){sha=j.sha;ingest(JSON.parse(u8(j.content)))}}).catch(function(r){pill(r&&r.status===401?'Token not accepted':'Could not load from GitHub',1)});
+ if(owner)return fetch(API+'content.json',{headers:hdr(),cache:'no-store'}).then(function(r){if(r.status===404)return fetch('https://api.github.com/repos/'+OWN+'/'+REPO,{headers:hdr()}).then(function(q){if(!q.ok)throw q;return null});if(!r.ok)throw r;return r.json()}).then(function(j){if(j){sha=j.sha;if(j.content)ingest(JSON.parse(u8(j.content)));else return fetch(API+'content.json',{headers:Object.assign(hdr(),{'Accept':'application/vnd.github.raw+json'}),cache:'no-store'}).then(function(g){return g.text()}).then(function(t){ingest(JSON.parse(t))})}}).catch(function(r){why(r).then(function(m){pill('Load failed. '+m,1)})});
  return fetch('content.json?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j)ingest(j)}).catch(function(){})}
 function commit(){clearTimeout(tm);tm=setTimeout(run,900);pill('Publishing…')}
 function run(){if(busy){again=true;return}busy=true;
@@ -350,7 +351,7 @@ function run(){if(busy){again=true;return}busy=true;
  var put=function(){return fetch(API+'content.json',{method:'PUT',headers:hdr(),body:JSON.stringify(body)})};
  put().then(function(r){if(r.status===409||r.status===422)return fetch(API+'content.json',{headers:hdr(),cache:'no-store'}).then(function(g){return g.ok?g.json():{}}).then(function(j){body.sha=j.sha||undefined;return put()});return r})
  .then(function(r){if(!r.ok)throw r;return r.json()}).then(function(j){sha=j.content.sha;pill('✓ Published. Live for everyone in about a minute')})
- .catch(function(r){pill(r&&r.status===401?'Token not accepted. Log in again':'Could not publish to GitHub',1)}).then(function(){busy=false;if(again){again=false;run()}})}
+ .catch(function(r){why(r).then(function(m){pill('NOT SAVED. '+m,1)})}).then(function(){busy=false;if(again){again=false;run()}})}
 var cp=function(o){return JSON.parse(JSON.stringify(o))};
 function notify(){L.forEach(function(f){f()})}
 var no=function(){return Promise.reject(new Error('View only. Owner login needed'))};
@@ -359,7 +360,7 @@ var db={collection:function(n){return{onSnapshot:function(cb){var f=function(){c
   delete:function(){if(!owner)return no();delete D[p];notify();commit();return Promise.resolve()},
   onSnapshot:function(cb){var f=function(){var d=D[p];cb({exists:d!==undefined,data:function(){return d===undefined?undefined:cp(d)},metadata:{fromCache:false}})};L.push(f);setTimeout(f,0);return function(){}}}}};
 var assets={upload:function(b){if(!owner)return no();return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){var id='img'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),path='images/'+id+'.jpg';pill('Uploading photo…');
- fetch(API+path,{method:'PUT',headers:hdr(),body:JSON.stringify({message:'Add image',content:fr.result.split(',')[1]})}).then(function(r){if(!r.ok)throw r;IM[id]=fr.result;PA[id]=path;res({id:id})}).catch(function(){rej(new Error('Photo upload to GitHub failed'))})};
+ fetch(API+path,{method:'PUT',headers:hdr(),body:JSON.stringify({message:'Add image',content:fr.result.split(',')[1]})}).then(function(r){if(!r.ok)throw r;IM[id]=fr.result;PA[id]=path;res({id:id})}).catch(function(r){why(r).then(function(m){rej(new Error('Photo upload failed. '+m))})})};
  fr.onerror=function(){rej(new Error('Could not read the image'))};fr.readAsDataURL(b)})}};
 var ready=null;
 window.claude={use:function(n){ready=ready||load();return ready.then(function(){return n==='db'?db:n==='assets'?assets:null})}};
