@@ -283,6 +283,22 @@ html:not(.owner) :is([data-new],[data-edit-profile],#quickAdd,[data-edit-project
 html:not(.owner) :is([data-toggle],[data-tl]){pointer-events:none}
 #ownerbtn{font:500 12px var(--mono);padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:rgba(6,9,16,.6);color:var(--muted);cursor:pointer}
 html.owner #ownerbtn{border-color:var(--lime);color:var(--lime)}
+
+/* ===== SMOOTH MOBILE + NAV BAR FIX ===== */
+@media(max-width:860px){
+  .side{justify-content:flex-start;align-items:stretch;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;transform:translateZ(0);will-change:transform;min-height:64px}
+  .side::-webkit-scrollbar{display:none}
+  .nav{flex:none;min-width:max-content;margin:0 auto;align-items:stretch}
+  .nav button{min-width:68px;min-height:52px;justify-content:center;font-size:11px;transition:color .15s,background-color .15s,transform .12s}
+  .nav button:active{transform:scale(.92);background:rgba(34,211,238,.18)}
+  .nav button[aria-current=true]{background:rgba(34,211,238,.14);box-shadow:inset 0 2px 0 var(--cyan)}
+  .view.anim .pcard,.view.anim .bcard,.view.anim .bcard:nth-child(even){animation:up .4s cubic-bezier(.2,.8,.2,1) both}
+  .view.anim[data-dir=r],.view.anim[data-dir=l]{animation-duration:.3s}
+  .photo .in img,.photo .tag{animation:none}
+  .pcard:hover,.bcard:hover,.mod:hover,.stat:hover{transform:none;box-shadow:none}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  #savepill{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+}
 </style>
 </head>
 <body>
@@ -635,7 +651,15 @@ function thumbHTML(p) {
 
 /* ---------- views ---------- */
 function renderNav() {
-  $('#nav').innerHTML = VIEWS.map(v => '<button data-go="' + v[0] + '" ' + (v[0] === current ? 'aria-current="true"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[v[0]] + '</svg>' + v[1] + '</button>').join('');
+  const nav = $('#nav');
+  if (!nav.children.length) nav.innerHTML = VIEWS.map(v => '<button data-go="' + v[0] + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[v[0]] + '</svg>' + v[1] + '</button>').join('');
+  let act = null;
+  nav.querySelectorAll('button').forEach(b => { if (b.dataset.go === current) { b.setAttribute('aria-current', 'true'); act = b; } else b.removeAttribute('aria-current'); });
+  const side = nav.closest('.side');
+  if (act && side && side.scrollWidth > side.clientWidth + 2) {
+    const left = act.offsetLeft - (side.clientWidth - act.offsetWidth) / 2;
+    try { side.scrollTo({ left: left, behavior: 'smooth' }); } catch (e) { side.scrollLeft = left; }
+  }
 }
 
 function viewHome() {
