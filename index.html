@@ -9,7 +9,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rohit">
-<title>Rohit Portfolio</title>
+<title>Rohit | Student, Coder and Maker Portfolio</title>
+<meta name="description" content="Rohit's portfolio: Arduino and electronics projects, C++, Python and web coding, blog posts, skills and goals.">
+<meta name="author" content="Rohit">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://rohit300912-coder.github.io/ROHIT.PORTFOLIO/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rohit | Student, Coder and Maker Portfolio">
+<meta property="og:description" content="Arduino and electronics projects, coding, blog and skills by Rohit.">
+<meta property="og:url" content="https://rohit300912-coder.github.io/ROHIT.PORTFOLIO/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-size='38' font-weight='700' text-anchor='middle' font-family='Arial' fill='%2304060c'%3ER%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Rohit","url":"https://rohit300912-coder.github.io/ROHIT.PORTFOLIO/","jobTitle":"Student and Maker","sameAs":["https://github.com/rohit300912-coder"]}</script>
 <meta name="claude:search" content="Private futuristic portfolio website for a student maker named Rohit. Dark neon dashboard with projects, blog, skills, timeline, goals and gallery, plus a Ctrl+K command bar. The owner adds and edits projects, photos and blog posts, which are saved privately. Resembles a cyberpunk developer portfolio or personal dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -299,6 +310,15 @@ html.owner #ownerbtn{border-color:var(--lime);color:var(--lime)}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   #savepill{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 }
+
+/* ===== RUN PROJECTS ===== */
+.runner{position:fixed;top:0;right:0;bottom:0;left:0;z-index:95;background:#060910;display:flex;flex-direction:column;animation:rise .25s ease both}
+.runner header{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;border-bottom:1px solid var(--line);background:#0a0f1d}
+.runner header b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--display);font-size:16px}
+.runner header .btn{padding:8px 12px;font-size:14px;flex:none}
+.runner iframe{flex:1;width:100%;border:0;background:#fff;display:block}
+.runner .rmsg{padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);font-family:var(--mono);border-top:1px solid var(--line)}
+.form textarea.code{font-family:var(--mono);white-space:pre;tab-size:2;min-height:220px;overflow:auto}
 </style>
 </head>
 <body>
@@ -513,7 +533,7 @@ const st = {
   timeline: { docs: [], live: false }, goals: { docs: [], live: false },
   meta: { data: {}, live: false }, profile: { data: null, live: false }
 };
-let current = 'home', filter = 'All';
+let current = 'home', filter = 'All', deep = null;
 
 function items(n) {
   const d = st[n].docs;
@@ -649,6 +669,61 @@ function thumbHTML(p) {
   return p.images && p.images.length ? '<div class="pimg"><img loading="lazy" alt="' + esc(p.title) + '" src="' + imgUrl(p.images[0]) + '"></div>' : '';
 }
 
+/* ---------- run projects ---------- */
+function cleanUrl(u) {
+  u = String(u || '').trim(); if (!u) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; }
+}
+const EXAMPLE = [
+  '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">',
+  '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#fff;font-family:system-ui;text-align:center}',
+  'button{font-size:28px;padding:24px 40px;border:0;border-radius:20px;background:#22d3ee;color:#04060c}</style></head>',
+  '<body><div><h1>Tap game</h1><p id="n" style="font-size:48px">0</p><button id="b">TAP!</button></div>',
+  '<script>var c=0;b.onclick=function(){n.textContent=++c}<\/script></body></html>'
+].join('\n');
+let runnerEl = null, runnerPushed = false;
+function closeRunner() {
+  if (!runnerEl) return;
+  runnerEl.remove(); runnerEl = null;
+  document.body.style.overflow = $('#dlg').classList.contains('on') ? 'hidden' : '';
+  if (runnerPushed) { runnerPushed = false; try { history.back(); } catch (e) { /* ignore */ } }
+}
+addEventListener('popstate', () => { if (runnerEl) { runnerPushed = false; closeRunner(); } });
+function runProject(id) {
+  const p = projects().find(x => x.id === id); if (!p) return;
+  const code = String(p.code || '').trim(), url = cleanUrl(p.live);
+  if (!code && !url) { toast('This project has no live link or code yet.'); return; }
+  closeRunner();
+  const w = document.createElement('div'); w.className = 'runner';
+  const ext = url && !code;
+  w.innerHTML = '<header><b></b><button class="btn" data-r="reload" aria-label="Reload">↻</button>' + (ext ? '<a class="btn" data-r="tab" target="_blank" rel="noopener" aria-label="Open in new tab">↗</a>' : '') + '<button class="btn" data-r="close" aria-label="Close">✕ Close</button></header><iframe title="Project"></iframe>' + (ext ? '<div class="rmsg">Blank page? That site blocks being shown inside another page. Tap ↗ to open it in a new tab.</div>' : '');
+  w.querySelector('b').textContent = p.title;
+  const f = w.querySelector('iframe');
+  let sb = 'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
+  if (!code) { let same = false; try { same = new URL(url).origin === location.origin; } catch (e) { /* ignore */ } if (!same) sb += ' allow-same-origin'; }
+  f.setAttribute('sandbox', sb); f.setAttribute('allow', 'fullscreen');
+  if (ext) w.querySelector('a').href = url;
+  const load = () => { if (code) f.srcdoc = code; else f.src = url; };
+  w.addEventListener('click', e => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    if (b.dataset.r === 'close') closeRunner();
+    else if (b.dataset.r === 'reload') { if (code) f.srcdoc = ''; else f.removeAttribute('src'); setTimeout(load, 40); }
+  });
+  document.body.appendChild(w); runnerEl = w; document.body.style.overflow = 'hidden';
+  try { history.pushState({ run: 1 }, ''); runnerPushed = true; } catch (e) { runnerPushed = false; }
+  load();
+}
+function linkFor(k, id) { let b = ''; try { b = location.href.split('#')[0]; } catch (e) { /* ignore */ } return b + '#' + k + '=' + encodeURIComponent(id); }
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Link copied'); } catch (e) { prompt('Copy this link:', t); } }
+function parseDeep() { let h = ''; try { h = location.hash.slice(1); } catch (e) { /* ignore */ } const m = /^(project|run)=(.+)$/.exec(h); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : null; }
+function openDeep() {
+  if (!deep) return;
+  const p = projects().find(x => x.id === deep.id);
+  if (p) { const d = deep; deep = null; setTimeout(() => { if (d.kind === 'run') runProject(d.id); else showProject(d.id); }, 0); }
+  else if (st.projects.live) deep = null;
+}
+
 /* ---------- views ---------- */
 function renderNav() {
   const nav = $('#nav');
@@ -682,7 +757,7 @@ function viewProjects() {
   const shown = pr.filter(p => filter === 'All' || p.category === filter);
   return '<div class="vh"><div><div class="eyebrow">Project universe</div><h2>Projects</h2><p>Everything I have built, with the idea, how it works and the parts used.</p></div><div class="sp"></div><button class="btn pri" data-new="project">+ New project</button></div>' +
     '<div class="filters">' + cats.map(c => '<button data-filter="' + esc(c) + '" aria-pressed="' + (c === filter) + '">' + esc(c) + '</button>').join('') + '</div>' +
-    '<div class="pgrid">' + (shown.map(p => '<button class="pcard card" data-open="' + esc(p.id) + '">' + thumbHTML(p) + '<div class="pbody"><div class="tags">' + chip(p.category, 'c') + statusChip(p.status) + sampleTag(p) + '</div><h3>' + esc(p.title) + '</h3><p>' + esc(p.summary) + '</p></div></button>').join('') || '<div class="empty card">No projects here yet.</div>') + '</div>';
+    '<div class="pgrid">' + (shown.map(p => '<button class="pcard card" data-open="' + esc(p.id) + '">' + thumbHTML(p) + '<div class="pbody"><div class="tags">' + chip(p.category, 'c') + statusChip(p.status) + ((p.code || p.live) ? chip('▶ Playable', 'l') : '') + sampleTag(p) + '</div><h3>' + esc(p.title) + '</h3><p>' + esc(p.summary) + '</p></div></button>').join('') || '<div class="empty card">No projects here yet.</div>') + '</div>';
 }
 
 function viewBlog() {
@@ -736,6 +811,7 @@ function renderNow() {
   renderNav();
   const el = $('#v-' + current); if (el) el.innerHTML = RENDER[current]();
   if (current === 'home') startRole();
+  openDeep();
 }
 function go(v) {
   if (!RENDER[v]) v = 'home';
@@ -768,13 +844,15 @@ function showProject(id) {
   const stage = Math.min(7, Math.max(1, p.stage || 1));
   const pipe = STAGES.map((s, i) => '<div class="' + (i + 1 < stage || (p.status === 'Completed' && i + 1 <= stage) ? 'on' : i + 1 === stage ? 'cur' : '') + '">' + s + '</div>').join('');
   const comps = (p.components || []).length ? '<div class="tblwrap"><table class="comp"><thead><tr><th>COMPONENT</th><th>QTY</th><th>USED FOR</th></tr></thead><tbody>' + p.components.map(c => '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.qty) + '</td><td>' + esc(c.note) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="hint">No components listed.</p>';
-  openDlg('<div class="tags">' + chip(p.category, 'c') + statusChip(p.status) + (p.stack || []).map(t => chip(t, 'v')).join('') + sampleTag(p) + '</div><h2>' + esc(p.title) + '</h2><p class="prose">' + esc(p.summary) + '</p>' +
+  const purl = cleanUrl(p.live), canRun = !!(String(p.code || '').trim() || purl);
+  const play = canRun ? '<div class="sec"><h4>Try it live</h4><div class="actions" style="margin-top:0"><button class="btn pri" data-run="' + esc(p.id) + '">▶ Run project</button>' + (purl ? '<a class="btn" href="' + esc(purl) + '" target="_blank" rel="noopener">↗ Open in new tab</a>' : '') + '</div><p class="hint" style="margin-top:8px">Runs right here on your phone. Nothing to download.</p></div>' : '';
+  openDlg('<div class="tags">' + chip(p.category, 'c') + statusChip(p.status) + (p.stack || []).map(t => chip(t, 'v')).join('') + sampleTag(p) + '</div><h2>' + esc(p.title) + '</h2><p class="prose">' + esc(p.summary) + '</p>' + play +
     '<div class="sec"><h4>Progress</h4><div class="pipe">' + pipe + '</div></div>' +
     (p.images && p.images.length ? '<div class="sec"><h4>Gallery</h4><div class="gal">' + p.images.map(i => '<img data-zoom="' + imgUrl(i) + '" src="' + imgUrl(i) + '" alt="' + esc(p.title) + '">').join('') + '</div></div>' : '') +
     '<div class="sec"><h4>The idea</h4><p class="prose">' + esc(p.idea || 'Add why you built this.') + '</p></div>' +
     '<div class="sec"><h4>How it works</h4><p class="prose">' + esc(p.how || 'Explain how it works.') + '</p></div>' +
     '<div class="sec"><h4>Components</h4>' + comps + '</div>' +
-    '<div class="actions"><button class="btn pri" data-edit-project="' + esc(p.id) + '">Edit project</button><button class="btn danger" data-del-project="' + esc(p.id) + '">Delete</button></div>');
+    '<div class="actions">' + (canRun ? '<button class="btn" data-copylink="run:' + esc(p.id) + '">Copy play link</button>' : '') + '<button class="btn" data-copylink="project:' + esc(p.id) + '">Copy link</button><button class="btn pri" data-edit-project="' + esc(p.id) + '">Edit project</button><button class="btn danger" data-del-project="' + esc(p.id) + '">Delete</button></div>');
 }
 function showPost(id) {
   const b = blogs().find(x => x.id === id); if (!b) return;
@@ -804,14 +882,19 @@ function projectForm(p) {
     '<label>The idea (why you built it)<textarea id="f-idea">' + esc(p.idea) + '</textarea></label>' +
     '<label>How it works<textarea id="f-how">' + esc(p.how) + '</textarea></label>' +
     '<label>Components, one per line as: name | quantity | used for<textarea id="f-comps">' + esc((p.components || []).map(c => [c.name, c.qty, c.note].join(' | ')).join('\n')) + '</textarea></label>' +
+    '<label>Live link to your project (optional), for example https://yourname.github.io/game/<input id="f-live" inputmode="url" autocapitalize="off" autocomplete="off" value="' + esc(p.live || '') + '" placeholder="https://"></label>' +
+    '<label>Or paste your project code here (one full HTML page with CSS and JavaScript). It will run inside your portfolio.<textarea id="f-code" class="code" spellcheck="false" autocapitalize="off" autocomplete="off">' + esc(p.code || '') + '</textarea></label><div><button type="button" class="btn sm" id="f-example">Insert example code</button></div>' +
     '<label>Tools and tech, separated by commas<input id="f-stack" value="' + esc((p.stack || []).join(', ')) + '"></label>' +
     '<div><div class="hint" style="margin-bottom:8px">Photos</div><div class="thumbs" id="f-thumbs"></div><button type="button" class="btn sm" id="f-addimg" style="margin-top:10px">+ Add photos</button></div>' +
     '<div class="actions"><button class="btn pri" type="submit">Save project</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>');
   bindImgField();
+  $('#f-example').onclick = () => { if (!$('#f-code').value.trim() || confirm('Replace the code with the example?')) $('#f-code').value = EXAMPLE; };
   $('#pf').onsubmit = async e => {
     e.preventDefault();
+    const liveRaw = val('f-live').trim(), liveOk = cleanUrl(liveRaw);
+    if (liveRaw && !liveOk) { toast('That link does not look right. Start it with https://'); return; }
     const comps = val('f-comps').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const a = l.split('|').map(s => s.trim()); return { name: a[0] || '', qty: a[1] || '', note: a[2] || '' }; });
-    const item = { id: p.id || slug(val('f-title')), title: val('f-title').trim(), category: val('f-cat'), status: val('f-status'), stage: +val('f-stage'), summary: val('f-summary').trim(), idea: val('f-idea').trim(), how: val('f-how').trim(), components: comps, stack: val('f-stack').split(',').map(s => s.trim()).filter(Boolean), images: formImgs.slice(), order: p.order || (projects().length + 1) };
+    const item = { id: p.id || slug(val('f-title')), title: val('f-title').trim(), category: val('f-cat'), status: val('f-status'), stage: +val('f-stage'), summary: val('f-summary').trim(), idea: val('f-idea').trim(), how: val('f-how').trim(), components: comps, stack: val('f-stack').split(',').map(s => s.trim()).filter(Boolean), images: formImgs.slice(), live: liveOk, code: val('f-code'), order: p.order || (projects().length + 1) };
     if (!item.title) return;
     if (await save('projects', item)) { toast('Project saved'); showProject(item.id); }
   };
@@ -898,6 +981,8 @@ document.addEventListener('click', async e => {
   if (d.zoom) { $('#lbimg').src = d.zoom; $('#lb').classList.add('on'); return; }
   if (d.go) { closeDlg(); go(d.go); return; }
   if (d.act === 'close') { closeDlg(); return; }
+  if (d.run) { runProject(d.run); return; }
+  if (d.copylink) { const i = d.copylink.indexOf(':'); copyText(linkFor(d.copylink.slice(0, i), d.copylink.slice(i + 1))); return; }
   if (d.open) { showProject(d.open); return; }
   if (d.post) { showPost(d.post); return; }
   if (d.filter) { filter = d.filter; renderAll(); return; }
@@ -922,14 +1007,14 @@ $('#palq').addEventListener('input', () => { palSel = 0; drawPal(); });
 $('#pall').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) runPal(+li.dataset.i); });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#pal').classList.contains('on') ? closePal() : openPal(); return; }
-  if (e.key === 'Escape') { closePal(); $('#lb').classList.remove('on'); closeDlg(); return; }
+  if (e.key === 'Escape') { closeRunner(); closePal(); $('#lb').classList.remove('on'); closeDlg(); return; }
   if ($('#pal').classList.contains('on')) {
     if (e.key === 'ArrowDown') { e.preventDefault(); palSel = Math.min(palItems.length - 1, palSel + 1); drawPal(); }
     if (e.key === 'ArrowUp') { e.preventDefault(); palSel = Math.max(0, palSel - 1); drawPal(); }
     if (e.key === 'Enter') { e.preventDefault(); runPal(palSel); }
   }
 });
-addEventListener('hashchange', () => { let v = ''; try { v = location.hash.slice(1); } catch (e) {} if (v && v !== current) go(v); });
+addEventListener('hashchange', () => { let v = ''; try { v = location.hash.slice(1); } catch (e) {} const dp = parseDeep(); if (dp) { deep = dp; go('projects'); return; } if (v && v !== current) go(v); });
 
 /* ---------- clock + background ---------- */
 function tickClock() {
@@ -955,7 +1040,8 @@ setInterval(tickClock, 1000); tickClock();
 
 /* ---------- start ---------- */
 var startView = ''; try { startView = location.hash.slice(1); } catch (e) {}
-go(startView || 'home');
+deep = parseDeep();
+go(deep ? 'projects' : (startView || 'home'));
 connect();
 })();
 
